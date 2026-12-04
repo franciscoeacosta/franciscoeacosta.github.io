@@ -103,15 +103,15 @@
 
 /* --- Palette: Matcha Green (active) --- */
 :root {
-  --bg: #fbfaf6;
+  --bg: #fdfcf9;
   --surface: #fffefb;
   --surface-muted: #f5f1e8;
-  --text: #241f1b;
-  --text-secondary: #62584e;
+  --text: #000000;
+  --text-secondary: #000000;
   --text-tertiary: #8a7f72;
-  --accent: #76a51d;
-  --accent-hover: #76a51d;
-  --accent-soft: rgba(118,165,29,0.12);
+  --accent: #5f8c10;
+  --accent-hover: #5f8c10;
+  --accent-soft: rgba(95,140,16,0.12);
   --rule: #ded6c8;
   --card-border: #e8dfd2;
   --max-w: 760px;
@@ -122,12 +122,12 @@
   --bg: #18150f;
   --surface: #201c15;
   --surface-muted: #2a2419;
-  --text: #ede8df;
-  --text-secondary: #a89f93;
+  --text: #ffffff;
+  --text-secondary: #ffffff;
   --text-tertiary: #6e6458;
-  --accent: #91b74a;
-  --accent-hover: #91b74a;
-  --accent-soft: rgba(145,183,74,0.15);
+  --accent: #a9d45e;
+  --accent-hover: #a9d45e;
+  --accent-soft: rgba(169,212,94,0.15);
   --rule: #302a21;
   --card-border: #3a3228;
 }
@@ -155,7 +155,7 @@ body {
   position: sticky;
   top: 0;
   z-index: 100;
-  background: rgba(251,250,246,0.92);
+  background: rgba(253,252,249,0.92);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--rule);
@@ -209,6 +209,30 @@ nav a.nav-link:hover { color: var(--accent); }
 /* ============================================
    HERO
    ============================================ */
+/* Full-bleed domain-coloring art behind the hero: f(z) = tan(z) - z^2,
+   rendered by tools/domain_coloring.py (variant "tan-a"). A wash of the page
+   color keeps text readable (heavier on the right, behind the text), and the
+   band fades into the page at the bottom. */
+.hero-band {
+  position: relative;
+  isolation: isolate;
+  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent);
+  mask-image: linear-gradient(to bottom, #000 70%, transparent);
+}
+.hero-band::before, .hero-band::after {
+  content: '';
+  position: absolute; inset: 0; z-index: 0;
+  pointer-events: none;
+}
+.hero-band::before { background: url('assets/hero-bg/tan-a.jpg') center / cover no-repeat; }
+.hero-band::after {
+  background: linear-gradient(to right,
+    color-mix(in srgb, var(--bg) 47%, transparent) 0%,
+    color-mix(in srgb, var(--bg) 60%, transparent) 30%,
+    color-mix(in srgb, var(--bg) 85%, transparent) 55%,
+    color-mix(in srgb, var(--bg) 95%, transparent) 100%);
+}
+.hero-band > .hero { z-index: 1; }
 .hero {
   max-width: var(--max-w-wide);
   margin: 0 auto;
@@ -277,19 +301,19 @@ nav a.nav-link:hover { color: var(--accent); }
 
 .hero-links {
   display: flex;
-  gap: 6px 22px;
+  gap: 6px 24px;
   margin-top: 22px;
   flex-wrap: wrap;
 }
 .hero-links a {
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 17.5px;
+  font-weight: 600;
   color: var(--accent);
   text-decoration: none;
-  border-bottom: 1px solid var(--accent-soft);
-  transition: border-color 0.2s;
+  border-bottom: 1px solid var(--accent);
+  transition: color 0.2s, border-color 0.2s;
 }
-.hero-links a:hover { border-bottom-color: var(--accent); }
+.hero-links a:hover { color: var(--text); border-bottom-color: var(--text); }
 
 /* ============================================
    SECTIONS — shared layout
@@ -323,12 +347,6 @@ section h2 {
   flex: 1;
   height: 1px;
   background: var(--rule);
-}
-.section-line::before {
-  content: '';
-  width: 18px;
-  height: 3px;
-  background: var(--accent);
 }
 section p {
   color: var(--text-secondary);
@@ -481,9 +499,9 @@ footer a:hover { color: var(--accent); }
    POLYHEDRA ROW
    ============================================ */
 .polyhedra-row { display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; }
-.polyhedron { opacity: 0.55; flex: none; }
-.polyhedron line { stroke: var(--accent); stroke-width: 1; }
-@media (prefers-reduced-motion: reduce) { .polyhedron { opacity: 0.4; } }
+.polyhedron { opacity: 0.95; flex: none; }
+.polyhedron line { stroke: var(--accent); stroke-width: 1.3; }
+@media (prefers-reduced-motion: reduce) { .polyhedron { opacity: 0.85; } }
 
 /* ============================================
    ACCENT DIVIDER
@@ -530,7 +548,7 @@ footer a:hover { color: var(--accent); }
 <!-- ==================== NAV ==================== -->
 <div class="nav-wrap">
   <nav>
-    <a class="nav-name" href="#">F. Acosta</a>
+    <a class="nav-name" href="#">Francisco Acosta</a>
     <a class="nav-link" href="#about">About</a>
     <a class="nav-link" href="#publications">Publications</a>
     <a class="nav-link" href="#software">Software</a>
@@ -539,6 +557,7 @@ footer a:hover { color: var(--accent); }
 </div>
 
 <!-- ==================== HERO ==================== -->
+<div class="hero-band">
 <header class="hero fade-in">
   <canvas id="hero-canvas"></canvas>
   <div class="polyhedra-row" id="polyhedra-row" aria-hidden="true"></div>
@@ -567,6 +586,7 @@ footer a:hover { color: var(--accent); }
     </div>
   </div>
 </header>
+</div>
 
 <hr class="ylrd-divider">
 
