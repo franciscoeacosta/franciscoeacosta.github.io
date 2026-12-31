@@ -43,6 +43,28 @@ def rational(z):
     return (z ** 3 - 1) / (z * z + 0.65j)
 
 
+# Blaschke products. The first zero in each list is the one the mouse carries on the live
+# page (index.html), at its resting place; keep these lists in step with the shader there.
+DISK_ZEROS = [0, 0.55 + 0.35j, -0.50 + 0.45j, -0.25 - 0.60j, 0.45 - 0.40j]
+HALF_ZEROS = [-4.2 + 1.4j, -5.0 + 0.9j, -3.2 + 0.5j, -1.0 + 1.2j, 1.5 + 0.6j, 3.6 + 1.1j, 5.2 + 0.5j]
+
+
+def blaschke_disk(z):
+    # Zeros a inside the unit circle, poles at 1/conj(a); |w| = 1 on the circle.
+    w = np.ones_like(z)
+    for a in DISK_ZEROS:
+        w *= (z - a) / (1 - np.conj(a) * z)
+    return w
+
+
+def blaschke_half(z):
+    # Zeros a above the real axis, poles at conj(a); |w| = 1 on the axis.
+    w = np.ones_like(z)
+    for a in HALF_ZEROS:
+        w *= (z - a) / (z - np.conj(a))
+    return w
+
+
 def _borwein_coeffs(n):
     # Borwein (1991), algorithm 2: d_k = n * sum_{i<=k} (n+i-1)! 4^i / ((n-i)! (2i)!)
     d, acc = [], 0
@@ -136,7 +158,11 @@ VARIANTS = [
     ("rational-a",       rational,                        0 + 0j,        3.0,  "A", 0.6,  0.00, 0),
     ("rational-b",       rational,                        0 + 0j,        3.0,  "B", None, 0.00, 0),
     ("rational-off-a",   rational,                        0.9 - 0.4j,    1.6,  "A", 1.2,  0.80, 0),
+    # Off-center so that z = 0 sits 12% of the way across, left of the hero text
+    ("blaschke-disk-a",  blaschke_disk,                   4.56 + 0j,     6.0,  "A", 0.6,  0.00, 0),
+    ("blaschke-half-a",  blaschke_half,                   0 + 0j,        6.0,  "A", 0.6,  0.00, 0),
 ]
+HEIGHTS = {"blaschke-disk-a": 1020}  # 12 x 3.4 units; everything else uses H
 
 
 def grid(center, half_w, w=W, h=H, rot=0):
@@ -181,10 +207,10 @@ def main():
     for name, f, c, hw, sch, al, h0, rot in VARIANTS:
         if a.only and name not in a.only:
             continue
-        img = Image.fromarray(render(f, c, hw, sch, al, h0, rot))
+        img = Image.fromarray(render(f, c, hw, sch, al, h0, rot, h=HEIGHTS.get(name, H)))
         if a.masters:
             img.save(os.path.join(a.masters, name + ".png"))
-        img.resize((2400, 800), Image.LANCZOS).save(os.path.join(a.out, name + ".jpg"), quality=86, optimize=True, progressive=True)
+        img.resize((2400, 2400 * img.height // img.width), Image.LANCZOS).save(os.path.join(a.out, name + ".jpg"), quality=86, optimize=True, progressive=True)
         thumbs.append((name, img.resize((600, 200), Image.LANCZOS)))
         print("rendered", name)
     if a.masters and thumbs:

@@ -209,29 +209,47 @@ nav a.nav-link:hover { color: var(--accent); }
 /* ============================================
    HERO
    ============================================ */
-/* Full-bleed domain-coloring art behind the hero: f(z) = tan(z) - z^2,
-   rendered by tools/domain_coloring.py (variant "tan-a"). A wash of the page
-   color keeps text readable (heavier on the right, behind the text), and the
-   band fades into the page at the bottom. */
-.hero-band {
-  position: relative;
-  isolation: isolate;
+/* Full-bleed domain-coloring art behind the hero: one of three functions,
+   picked at random per load (script next to .hero-bg) and switchable with the
+   formula button. The JPEGs come from tools/domain_coloring.py; on devices with
+   a mouse, a WebGL canvas recomputes the same picture live (script at the end
+   of the page). A wash of the page color keeps text readable (heavier on the
+   right, behind the text), and the art fades into the page at the bottom. */
+.hero-band { position: relative; isolation: isolate; }
+.hero-bg {
+  position: absolute; inset: 0; z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
   -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent);
   mask-image: linear-gradient(to bottom, #000 70%, transparent);
 }
-.hero-band::before, .hero-band::after {
+.hero-bg::before, .hero-bg::after, .hero-bg canvas {
   content: '';
-  position: absolute; inset: 0; z-index: 0;
-  pointer-events: none;
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
 }
-.hero-band::before { background: url('assets/hero-bg/tan-a.jpg') center / cover no-repeat; }
-.hero-band::after {
+.hero-bg::before { background: url('assets/hero-bg/tan-a.jpg') center / cover no-repeat; }
+.hero-bg[data-bg="disk"]::before { background: url('assets/hero-bg/blaschke-disk-a.jpg') 12% 50% / cover no-repeat; }
+.hero-bg[data-bg="half"]::before { background-image: url('assets/hero-bg/blaschke-half-a.jpg'); }
+.hero-bg::after {
   background: linear-gradient(to right,
     color-mix(in srgb, var(--bg) 47%, transparent) 0%,
     color-mix(in srgb, var(--bg) 60%, transparent) 30%,
     color-mix(in srgb, var(--bg) 85%, transparent) 55%,
     color-mix(in srgb, var(--bg) 95%, transparent) 100%);
 }
+.bg-switch {
+  position: absolute; right: 20px; bottom: 14px; z-index: 2;
+  padding: 4px 6px;
+  background: none; border: none;
+  font: italic 400 15px/1.4 'Source Serif 4', serif;
+  color: var(--text);
+  opacity: 0.7;
+  cursor: pointer;
+  transition: opacity 0.2s, color 0.2s;
+}
+.bg-switch:hover, .bg-switch:focus-visible { opacity: 1; color: var(--accent); }
+.bg-switch sub { font-size: 0.7em; line-height: 0; }
 .hero-band > .hero { z-index: 1; }
 .hero {
   max-width: var(--max-w-wide);
@@ -557,7 +575,12 @@ footer a:hover { color: var(--accent); }
 </div>
 
 <!-- ==================== HERO ==================== -->
-<div class="hero-band">
+<div class="hero-band" id="hero-band">
+<div class="hero-bg" id="hero-bg" aria-hidden="true"></div>
+<script>
+// Pick the background before first paint, so only that image loads
+document.getElementById('hero-bg').dataset.bg = ['tan', 'disk', 'half'][Math.floor(Math.random() * 3)];
+</script>
 <header class="hero fade-in">
   <canvas id="hero-canvas"></canvas>
   <div class="polyhedra-row" id="polyhedra-row" aria-hidden="true"></div>
@@ -586,6 +609,7 @@ footer a:hover { color: var(--accent); }
     </div>
   </div>
 </header>
+<button class="bg-switch" id="bg-switch" type="button" title="Switch background" hidden></button>
 </div>
 
 <hr class="ylrd-divider">
@@ -1090,6 +1114,189 @@ if (HERO_CANVAS_ENABLED) (function () {
     btn.textContent = dark ? 'dark' : 'light';
     localStorage.setItem('theme', dark ? 'light' : 'dark');
   });
+})();
+</script>
+
+<script>
+// Interactive hero background: domain coloring of a complex function, evaluated per
+// pixel in a fragment shader. Same math as tools/domain_coloring.py (scheme A).
+//   tan:  tan(z) - z^2 + c/(z - m), the mouse carries the pole m
+//   disk: Blaschke product on the unit disk, the mouse carries one zero
+//   half: Blaschke product on the upper half-plane, the mouse carries one zero
+(function() {
+  const band = document.getElementById('hero-band');
+  const bg = document.getElementById('hero-bg');
+  const btn = document.getElementById('bg-switch');
+  const MODES = {
+    tan:  { id: 0, height: 4,   origin: 0.5,  home: null,        label: 'tan',
+            still: 'f(z) = tan z − z²', live: 'f(z) = tan z − z² + c/(z − m)' },
+    disk: { id: 1, height: 3.4, origin: 0.12, home: [0, 0],      label: 'Blaschke product on the disk',
+            still: 'B(z) = ∏ (z − a<sub>k</sub>)/(1 − ā<sub>k</sub>z)' },
+    half: { id: 2, height: 4,   origin: 0.5,  home: [-4.2, 1.4], label: 'Blaschke product on the half-plane',
+            still: 'B(z) = ∏ (z − a<sub>k</sub>)/(z − ā<sub>k</sub>)' }
+  };
+  const NAMES = Object.keys(MODES);
+  const POLE_STRENGTH = 6, FOLLOW = 7;  // follow speed, 1/s
+  const mode = () => MODES[bg.dataset.bg];
+  let live = null;
+
+  function showLabel() {
+    btn.innerHTML = (live && mode().live) || mode().still;
+    btn.setAttribute('aria-label', 'Background: ' + mode().label + '. Switch to the next one');
+  }
+  btn.addEventListener('click', function() {
+    bg.dataset.bg = NAMES[(mode().id + 1) % NAMES.length];
+    showLabel();
+    if (live) live.reset();
+  });
+
+  const FRAG = `
+precision highp float;
+uniform float uScale;  // device px per unit of the complex plane
+uniform vec2 uPole;    // m
+uniform float uK;      // residue of the extra pole
+uniform vec2 uOrigin;  // where z = 0 sits, device px from bottom left
+uniform float uMode;   // 0 tan, 1 Blaschke on the unit disk, 2 Blaschke on the upper half-plane
+vec2 cdiv(vec2 a, vec2 b) {
+  return vec2(a.x*b.x + a.y*b.y, a.y*b.x - a.x*b.y) / max(dot(b, b), 1e-12);
+}
+vec2 cmul(vec2 a, vec2 b) { return vec2(a.x*b.x - a.y*b.y, a.x*b.y + a.y*b.x); }
+// Disk factor (z - a) / (1 - conj(a) z): zero at a, pole at 1/conj(a), modulus 1 on |z| = 1
+vec2 bd(vec2 z, vec2 a) { return cdiv(z - a, vec2(1.0, 0.0) - cmul(vec2(a.x, -a.y), z)); }
+// Half-plane factor (z - a) / (z - conj(a)): zero at a, pole at conj(a), modulus 1 on the real axis
+vec2 bh(vec2 z, vec2 a) { return cdiv(z - a, z - vec2(a.x, -a.y)); }
+vec2 tanPole(vec2 z) {
+  // tan(x+iy) = (sin 2x + i sinh 2y) / (cos 2x + cosh 2y)
+  float e = exp(2.0*z.y), ei = 1.0/e;
+  vec2 w = vec2(sin(2.0*z.x), 0.5*(e - ei)) / max(cos(2.0*z.x) + 0.5*(e + ei), 1e-7);
+  w -= vec2(z.x*z.x - z.y*z.y, 2.0*z.x*z.y);
+  return w + uK * cdiv(vec2(1.0, 0.0), z - uPole);
+}
+vec2 blaschkeDisk(vec2 z) {
+  vec2 w = bd(z, uPole);
+  w = cmul(w, bd(z, vec2(0.55, 0.35)));
+  w = cmul(w, bd(z, vec2(-0.50, 0.45)));
+  w = cmul(w, bd(z, vec2(-0.25, -0.60)));
+  return cmul(w, bd(z, vec2(0.45, -0.40)));
+}
+vec2 blaschkeHalf(vec2 z) {
+  vec2 w = bh(z, uPole);
+  w = cmul(w, bh(z, vec2(-5.0, 0.9)));
+  w = cmul(w, bh(z, vec2(-3.2, 0.5)));
+  w = cmul(w, bh(z, vec2(-1.0, 1.2)));
+  w = cmul(w, bh(z, vec2(1.5, 0.6)));
+  w = cmul(w, bh(z, vec2(3.6, 1.1)));
+  return cmul(w, bh(z, vec2(5.2, 0.5)));
+}
+void main() {
+  vec2 z = (gl_FragCoord.xy - uOrigin) / uScale;
+  vec2 w = uMode < 0.5 ? tanPole(z) : uMode < 1.5 ? blaschkeDisk(z) : blaschkeHalf(z);
+  // Scheme A of tools/domain_coloring.py: H = arg/2pi, S = sech(0.6 log|w|), V = 1
+  float r = pow(clamp(length(w), 1e-8, 1e8), 0.6);
+  float s = 2.0 / (r + 1.0/r);
+  float h = atan(w.y, w.x) / 6.28318530718;
+  vec3 rgb = clamp(abs(mod(h*6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+  gl_FragColor = vec4(mix(vec3(1.0), rgb, s), 1.0);
+}`;
+
+  function start() {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl', { alpha: false, antialias: false });
+    if (!gl) return null;
+    const prog = gl.createProgram();
+    for (const [type, src] of [
+      [gl.VERTEX_SHADER, 'attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }'],
+      [gl.FRAGMENT_SHADER, FRAG]
+    ]) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      gl.attachShader(prog, sh);
+    }
+    gl.bindAttribLocation(prog, 0, 'p');
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+    gl.useProgram(prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const U = {};
+    for (const n of ['uScale', 'uPole', 'uK', 'uOrigin', 'uMode']) U[n] = gl.getUniformLocation(prog, n);
+
+    // (x, y) eases toward the target (tx, ty); k is the strength of the extra tan pole
+    const st = { x: 0, y: 0, tx: 0, ty: 0, k: 0, inside: false, running: false };
+    let last = 0;
+    // CSS px per unit; matches the JPEGs' background-size: cover (they span 12 units across)
+    const scale = () => Math.max(band.clientWidth / 12, band.clientHeight / mode().height);
+    const originX = () => band.clientWidth * mode().origin;
+
+    function draw() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const w = Math.round(band.clientWidth * dpr), h = Math.round(band.clientHeight * dpr);
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      gl.viewport(0, 0, w, h);
+      gl.uniform1f(U.uScale, scale() * dpr);
+      gl.uniform2f(U.uPole, st.x, st.y);
+      gl.uniform1f(U.uK, st.k);
+      gl.uniform2f(U.uOrigin, originX() * dpr, h / 2);
+      gl.uniform1f(U.uMode, mode().id);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    function tick(now) {
+      const dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
+      const a = 1 - Math.exp(-dt * FOLLOW), tk = st.inside && !mode().home ? POLE_STRENGTH : 0;
+      st.x += (st.tx - st.x) * a;
+      st.y += (st.ty - st.y) * a;
+      st.k += (tk - st.k) * (1 - Math.exp(-dt * 4));
+      const settled = Math.hypot(st.tx - st.x, st.ty - st.y) < 1e-3 && Math.abs(tk - st.k) < 2e-3;
+      if (settled) { st.x = st.tx; st.y = st.ty; st.k = tk; }
+      draw();
+      st.running = !settled;
+      if (!settled) requestAnimationFrame(tick);
+    }
+    function wake() {
+      if (st.running) return;
+      st.running = true;
+      last = performance.now();
+      requestAnimationFrame(tick);
+    }
+    function goHome() {
+      st.inside = false;
+      if (mode().home) [st.tx, st.ty] = mode().home;
+      wake();
+    }
+    function reset() {
+      goHome();
+      st.x = st.tx; st.y = st.ty; st.k = 0;
+    }
+    band.addEventListener('pointermove', function(e) {
+      if (e.pointerType === 'touch') return;
+      const b = band.getBoundingClientRect(), s = scale();
+      st.tx = (e.clientX - b.left - originX()) / s;
+      st.ty = -(e.clientY - b.top - b.height / 2) / s;
+      if (!mode().home && st.k < 0.01) { st.x = st.tx; st.y = st.ty; }  // the pole appears at the cursor
+      st.inside = true;
+      wake();
+    });
+    band.addEventListener('pointerleave', goHome);
+    canvas.addEventListener('webglcontextlost', function() {  // the JPEG is still underneath
+      canvas.remove();
+      live = null;
+      showLabel();
+    });
+    reset();
+    draw();
+    bg.appendChild(canvas);
+    new ResizeObserver(draw).observe(band);
+    return { reset };
+  }
+
+  if (matchMedia('(hover: hover) and (pointer: fine)').matches &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches) live = start();
+  showLabel();
+  btn.hidden = false;
 })();
 </script>
 </body>
