@@ -211,11 +211,12 @@ nav a.nav-link:hover { color: var(--accent); }
    ============================================ */
 /* Full-bleed domain-coloring art behind the hero: one of three functions,
    picked at random per load (script next to .hero-bg) and switchable with the
-   formula button. The JPEGs come from tools/domain_coloring.py; on devices with
-   a mouse, a WebGL canvas recomputes the same picture live (script at the end
-   of the page). A wash of the page color keeps text readable (heavier on the
+   formula button. The JPEGs come from tools/domain_coloring.py; a WebGL canvas
+   recomputes the same picture live over them (script at the end of the page),
+   unless the visitor prefers reduced motion. A wash of the page color keeps text readable (heavier on the
    right, behind the text), and the art fades into the page at the bottom. */
-.hero-band { position: relative; isolation: isolate; }
+/* touch-action: vertical swipes scroll the page, sideways drags move the art */
+.hero-band { position: relative; isolation: isolate; touch-action: pan-y pinch-zoom; }
 .hero-bg {
   position: absolute; inset: 0; z-index: 0;
   overflow: hidden;
@@ -546,9 +547,16 @@ footer a:hover { color: var(--accent); }
 @media (max-width: 700px) {
   .hero {
     grid-template-columns: 1fr;
-    padding: 48px 20px 40px;
+    padding: 48px 20px 60px;
     gap: 24px;
   }
+  /* Text spans the full width here, so the wash is strong everywhere */
+  .hero-bg::after {
+    background: linear-gradient(to right,
+      color-mix(in srgb, var(--bg) 72%, transparent),
+      color-mix(in srgb, var(--bg) 84%, transparent));
+  }
+  .bg-switch { right: 8px; bottom: 6px; padding: 12px; }
   .hero-photo { width: 136px; height: 164px; font-size: 44px; }
   .hero-content h1 { font-size: 34px; }
   .hero .polyhedra-row { flex-direction: row; justify-content: flex-start; gap: 6px; order: 3; margin-left: -6px; }
@@ -651,6 +659,15 @@ document.getElementById('hero-bg').dataset.bg = ['tan', 'disk', 'half'][Math.flo
     <div class="section-line"><h2>Publications</h2></div>
 
     <div class="pub-category">Conference Publications</div>
+
+    <div class="pub">
+      <div class="pub-title">A Group-Theoretic Perspective on Neural Path Integration</div>
+      <div class="pub-authors">Kunin, D., <strong>Acosta, F.</strong>, Kymn, C., Marchetti, G., Miolane, N.</div>
+      <div class="pub-bottom">
+        <span class="pub-venue">ICML 2027</span>
+        <div class="pub-links"><a href="https://arxiv.org/abs/2612.09372">arXiv</a></div>
+      </div>
+    </div>
 
     <div class="pub">
       <div class="pub-title">Sequential Group Composition: A Window into the Mechanics of Deep Learning</div>
@@ -1120,9 +1137,9 @@ if (HERO_CANVAS_ENABLED) (function () {
 <script>
 // Interactive hero background: domain coloring of a complex function, evaluated per
 // pixel in a fragment shader. Same math as tools/domain_coloring.py (scheme A).
-//   tan:  tan(z) - z^2 + c/(z - m), the mouse carries the pole m
-//   disk: Blaschke product on the unit disk, the mouse carries one zero
-//   half: Blaschke product on the upper half-plane, the mouse carries one zero
+//   tan:  tan(z) - z^2 + c/(z - m), the mouse or finger carries the pole m
+//   disk: Blaschke product on the unit disk, the mouse or finger carries one zero
+//   half: Blaschke product on the upper half-plane, the mouse or finger carries one zero
 (function() {
   const band = document.getElementById('hero-band');
   const bg = document.getElementById('hero-bg');
@@ -1271,16 +1288,22 @@ void main() {
       goHome();
       st.x = st.tx; st.y = st.ty; st.k = 0;
     }
-    band.addEventListener('pointermove', function(e) {
-      if (e.pointerType === 'touch') return;
+    function follow(e) {
       const b = band.getBoundingClientRect(), s = scale();
       st.tx = (e.clientX - b.left - originX()) / s;
       st.ty = -(e.clientY - b.top - b.height / 2) / s;
       if (!mode().home && st.k < 0.01) { st.x = st.tx; st.y = st.ty; }  // the pole appears at the cursor
       st.inside = true;
       wake();
+    }
+    band.addEventListener('pointermove', follow);
+    // Touch: a tap moves it too, and it stays where the finger left it
+    band.addEventListener('pointerup', function(e) {
+      if (e.pointerType === 'touch' && !e.target.closest('a, button')) follow(e);
     });
-    band.addEventListener('pointerleave', goHome);
+    band.addEventListener('pointerleave', function(e) {
+      if (e.pointerType !== 'touch') goHome();
+    });
     canvas.addEventListener('webglcontextlost', function() {  // the JPEG is still underneath
       canvas.remove();
       live = null;
@@ -1293,8 +1316,7 @@ void main() {
     return { reset };
   }
 
-  if (matchMedia('(hover: hover) and (pointer: fine)').matches &&
-      !matchMedia('(prefers-reduced-motion: reduce)').matches) live = start();
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) live = start();
   showLabel();
   btn.hidden = false;
 })();
