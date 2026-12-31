@@ -251,6 +251,7 @@ nav a.nav-link:hover { color: var(--accent); }
 }
 .bg-switch:hover, .bg-switch:focus-visible { opacity: 1; color: var(--accent); }
 .bg-switch sub { font-size: 0.7em; line-height: 0; }
+.bg-switch::after { content: '\21BB'; margin-left: 8px; font: normal 400 20px/1 'Inter', sans-serif; }
 .hero-band > .hero { z-index: 1; }
 .hero {
   max-width: var(--max-w-wide);
@@ -628,7 +629,7 @@ document.getElementById('hero-bg').dataset.bg = ['tan', 'disk', 'half'][Math.flo
     <div class="section-line"><h2>About</h2></div>
     <p>
       I am a physics PhD candidate at UC Santa Barbara working at the intersection of deep learning
-      and computational neuroscience. I study how neural networks build internal representations
+      and computational neuroscience. I study how neural networks learn internal representations
       that support computation.
     </p>
     <p>
